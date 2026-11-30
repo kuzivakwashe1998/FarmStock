@@ -1,0 +1,4 @@
+import { api } from '../lib/api';
+import { localDb } from './database';
+let isSyncing=false;
+export async function syncPending(){if(isSyncing||!navigator.onLine)return;isSyncing=true;try{const now=Date.now();const operations=(await localDb.queue.orderBy('createdAt').toArray()).filter(op=>(op.nextAttemptAt??0)<=now);for(const op of operations){try{await api('/inventory/transactions',{method:'POST',body:JSON.stringify(op.payload)});await localDb.queue.delete(op.id);}catch(error){const attempts=op.attempts+1;const backoff=Math.min(300_000,1_000*2**Math.min(attempts,8));await localDb.queue.update(op.id,{attempts,lastError:error instanceof Error?error.message:'Sync failed',nextAttemptAt:Date.now()+backoff});if(error instanceof Error&&!error.message.includes('insufficient_stock')&&!error.message.includes('permission_denied'))break;}}}finally{isSyncing=false;}}

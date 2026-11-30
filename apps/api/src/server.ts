@@ -1,0 +1,14 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { config } from './config.js';
+import { authenticate } from './middleware/auth.js';
+import routes from './routes/index.js';
+const app=express();
+app.disable('x-powered-by');app.use(helmet());app.use(cors({origin:config.WEB_ORIGIN.split(',').map(s=>s.trim()),methods:['GET','POST','PATCH','PUT','DELETE','OPTIONS'],allowedHeaders:['Content-Type','Authorization','Idempotency-Key']}));
+app.use(express.json({limit:'1mb'}));app.use('/api',rateLimit({windowMs:60_000,limit:120,standardHeaders:true,legacyHeaders:false}));
+app.get('/health',(_req,res)=>res.json({status:'ok',service:'farmstock-api'}));
+app.use('/api',authenticate,routes);
+app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{console.error('Unhandled API error',err);res.status(500).json({error:'internal_server_error'});});
+app.listen(config.PORT,'0.0.0.0',()=>console.log(`FarmStock API listening on 0.0.0.0:${config.PORT}`));
